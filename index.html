@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Voice → Spotify</title>
+<meta name="theme-color" content="#1DB954">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 24px;
+    background: #121212;
+    color: #fff;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    text-align: center;
+    padding: 24px;
+  }
+  h1 { font-size: 1.3rem; font-weight: 600; margin: 0; }
+  p.hint { color: #b3b3b3; font-size: 0.95rem; max-width: 320px; margin: 0; }
+  #mic {
+    width: 140px;
+    height: 140px;
+    border-radius: 50%;
+    border: none;
+    background: #1DB954;
+    color: #fff;
+    font-size: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: transform 0.15s ease, background 0.2s ease;
+    box-shadow: 0 0 0 rgba(29,185,84,0.5);
+  }
+  #mic:active { transform: scale(0.96); }
+  #mic.listening {
+    background: #ff3b30;
+    animation: pulse 1.2s infinite;
+  }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(255,59,48,0.5); }
+    70% { box-shadow: 0 0 0 24px rgba(255,59,48,0); }
+    100% { box-shadow: 0 0 0 0 rgba(255,59,48,0); }
+  }
+  #status { font-size: 0.9rem; color: #b3b3b3; min-height: 1.2em; }
+  #transcript { font-size: 1rem; color: #fff; min-height: 1.2em; font-style: italic; }
+  #settings {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    background: #1e1e1e;
+    padding: 16px;
+    border-radius: 12px;
+    width: 100%;
+    max-width: 320px;
+  }
+  label { font-size: 0.8rem; color: #b3b3b3; text-align: left; }
+  input[type="text"] {
+    background: #2a2a2a;
+    border: 1px solid #3a3a3a;
+    color: #fff;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 0.95rem;
+  }
+</style>
+</head>
+<body>
+  <h1>🎙️ Dis un mot pour ouvrir Spotify</h1>
+  <p class="hint">Appuie sur le micro, puis prononce le mot-clé (par défaut « spotify »).</p>
+
+  <button id="mic" aria-label="Démarrer l'écoute">🎤</button>
+  <div id="status">Appuie pour écouter</div>
+  <div id="transcript"></div>
+
+  <div id="settings">
+    <label for="keyword">Mot-clé déclencheur</label>
+    <input type="text" id="keyword" value="spotify">
+  </div>
+
+  <script>
+    const micBtn = document.getElementById('mic');
+    const statusEl = document.getElementById('status');
+    const transcriptEl = document.getElementById('transcript');
+    const keywordInput = document.getElementById('keyword');
+
+    keywordInput.value = localStorage.getItem('voiceSpotifyKeyword') || 'spotify';
+    keywordInput.addEventListener('change', () => {
+      localStorage.setItem('voiceSpotifyKeyword', keywordInput.value.trim().toLowerCase());
+    });
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let recognition = null;
+    let listening = false;
+
+    function openSpotify() {
+      statusEl.textContent = '✅ Mot détecté, ouverture de Spotify…';
+      // Essaie l'app native via le schéma d'URI, puis retombe sur le web player.
+      const now = Date.now();
+      window.location.href = 'spotify://';
+      setTimeout(() => {
+        if (Date.now() - now < 2000) {
+          window.location.href = 'https://open.spotify.com';
+        }
+      }, 1200);
+    }
+
+    if (!SpeechRecognition) {
+      statusEl.textContent = "Reconnaissance vocale non supportée par ce navigateur.";
+      micBtn.disabled = true;
+    } else {
+      recognition = new SpeechRecognition();
+      recognition.lang = 'fr-FR';
+      recognition.continuous = true;
+      recognition.interimResults = true;
+
+      recognition.onstart = () => {
+        listening = true;
+        micBtn.classList.add('listening');
+        statusEl.textContent = "J'écoute…";
+      };
+
+      recognition.onend = () => {
+        listening = false;
+        micBtn.classList.remove('listening');
+        if (statusEl.textContent === "J'écoute…") {
+          statusEl.textContent = 'Arrêté.';
+        }
+      };
+
+      recognition.onerror = (e) => {
+        statusEl.textContent = 'Erreur : ' + e.error;
+      };
+
+      recognition.onresult = (event) => {
+        let text = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          text += event.results[i][0].transcript;
+        }
+        transcriptEl.textContent = text;
+        const keyword = (keywordInput.value || 'spotify').trim().toLowerCase();
+        if (keyword && text.toLowerCase().includes(keyword)) {
+          recognition.stop();
+          openSpotify();
+        }
+      };
+
+      micBtn.addEventListener('click', () => {
+        if (listening) {
+          recognition.stop();
+        } else {
+          transcriptEl.textContent = '';
+          try {
+            recognition.start();
+          } catch (e) {
+            // recognition already started, ignore
+          }
+        }
+      });
+    }
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('service-worker.js').catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>
