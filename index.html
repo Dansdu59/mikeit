@@ -76,8 +76,8 @@
 </style>
 </head>
 <body>
-  <h1>🎙️ Dis un mot pour ouvrir Spotify</h1>
-  <p class="hint">Appuie sur le micro, puis prononce le mot-clé (par défaut « spotify »).</p>
+  <h1>🎙️ Dis un mot pour lancer tes Titres likés</h1>
+  <p class="hint">Appuie sur le micro, puis prononce le mot-clé (par défaut « spotify »). Spotify s'ouvre directement sur tes Titres likés, il ne te reste qu'à appuyer sur ▶.</p>
 
   <button id="mic" aria-label="Démarrer l'écoute">🎤</button>
   <div id="status">Appuie pour écouter</div>
@@ -104,13 +104,14 @@
     let listening = false;
 
     function openSpotify() {
-      statusEl.textContent = '✅ Mot détecté, ouverture de Spotify…';
-      // Essaie l'app native via le schéma d'URI, puis retombe sur le web player.
+      statusEl.textContent = '✅ Mot détecté, ouverture des Titres likés…';
+      // Essaie l'app native via le schéma d'URI (écran Titres likés),
+      // puis retombe sur le web player si l'app n'est pas installée.
       const now = Date.now();
-      window.location.href = 'spotify://';
+      window.location.href = 'spotify:collection:tracks';
       setTimeout(() => {
         if (Date.now() - now < 2000) {
-          window.location.href = 'https://open.spotify.com';
+          window.location.href = 'https://open.spotify.com/collection/tracks';
         }
       }, 1200);
     }
